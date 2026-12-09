@@ -8,7 +8,7 @@
   import { api, Channel, errorMessage, type PtyEvent } from '../lib/api';
   import { TERMINAL_FONT } from '../lib/config';
   import { store, type TermSession } from '../lib/store.svelte';
-  import { isMac, tr } from '../lib/i18n.svelte';
+  import { isMac, isWindows, tr } from '../lib/i18n.svelte';
 
   let { session, active }: { session: TermSession; active: boolean } = $props();
 
@@ -80,8 +80,22 @@
   }
 
   async function paste() {
-    const text = await navigator.clipboard.readText();
-    if (text) term.paste(text);
+    let text = '';
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      // 画像だけのときなど、テキストとして読めないことがある
+    }
+    if (text) {
+      term.paste(text);
+      return;
+    }
+    // テキストがない（画像だけの）ときは、Claude Code などが自分でクリップボードの画像を読めるよう
+    // 画像貼り付けのキーを送る。Windows ネイティブの Claude Code は Alt+V、それ以外（Mac・Linux・WSL）は Ctrl+V
+    if (session.ptyId === null || session.exited) return;
+    const shellId = session.request.shellId ?? store.config.terminal.defaultShell ?? '';
+    const key = isWindows && !shellId.startsWith('wsl:') ? '\x1bv' : '\x16';
+    void api.ptyWrite(session.ptyId, key).catch(() => {});
   }
 
   /** 16 色は明暗で選び、背景・文字・カーソル・選択の色は配色に合わせる */

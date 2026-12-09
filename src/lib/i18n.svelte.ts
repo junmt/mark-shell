@@ -28,6 +28,8 @@ export function resolveLocale(setting: string | undefined, language?: string): L
 
 /** Mac で動いているか */
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
+/** Windows で動いているか */
+export const isWindows = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
 
 /** ショートカット表記を OS に合わせる（Mac では Ctrl → Cmd、Alt → Option） */
 export function sc(s: string): string {
