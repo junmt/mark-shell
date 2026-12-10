@@ -10,6 +10,7 @@
   import { store, type TermSession } from '../lib/store.svelte';
   import { isMac, isWindows, tr } from '../lib/i18n.svelte';
   import { ImeDedupe } from '../lib/imeDedupe';
+  import { show, trace } from '../lib/inputTrace';
 
   let { session, active }: { session: TermSession; active: boolean } = $props();
 
@@ -188,8 +189,13 @@
     // 日本語入力で確定した文字列が二重に送られることがあるので、2 回目を捨てる
     const ime = new ImeDedupe();
     term.textarea?.addEventListener('compositionend', (e) => ime.commit(e.data, performance.now()));
+    traceInput();
     term.onData((data) => {
-      if (!ime.accept(data, performance.now())) return;
+      if (!ime.accept(data, performance.now())) {
+        trace(session.key, 'drop', show(data));
+        return;
+      }
+      trace(session.key, 'send', show(data));
       if (session.ptyId !== null && !session.exited) void api.ptyWrite(session.ptyId, data).catch(() => {});
     });
 
@@ -213,9 +219,56 @@
 
     observer = new ResizeObserver(() => resize());
     observer.observe(host);
+    window.addEventListener('focus', onWindowFocus);
+    window.addEventListener('blur', onWindowBlur);
   });
 
+  /**
+   * ほかのウィンドウから戻ったとき、ターミナルにフォーカスがあれば付け直す。
+   * 戻ったあとは日本語入力の状態がずれて、確定した文字が二重に入ることがある。
+   * ほかの場所をクリックしてから戻ると直るので、同じことをする
+   */
+  function onWindowFocus() {
+    const ta = term?.textarea;
+    trace(session.key, 'window-focus', `active=${document.activeElement === ta}`);
+    if (!ta || document.activeElement !== ta) return;
+    ta.blur();
+    ta.focus();
+  }
+
+  function onWindowBlur() {
+    trace(session.key, 'window-blur', `active=${document.activeElement === term?.textarea}`);
+  }
+
+  /** キー・変換・入力のイベントを記録する（日本語入力の不具合を調べるため） */
+  function traceInput() {
+    const ta = term.textarea;
+    if (!ta) return;
+    const val = () => `ta=${show(ta.value)}`;
+    const opts = { capture: true };
+    for (const type of ['keydown', 'keyup'] as const) {
+      host.addEventListener(type, (e) => trace(session.key, type, `key=${show(e.key)} code=${e.keyCode} comp=${e.isComposing} ${val()}`), opts);
+    }
+    host.addEventListener('keypress', (e) => trace(session.key, 'keypress', `key=${show(e.key)} ${val()}`), opts);
+    for (const type of ['compositionstart', 'compositionupdate', 'compositionend'] as const) {
+      host.addEventListener(type, (e) => trace(session.key, type, `data=${show(e.data)} ${val()}`), opts);
+    }
+    for (const type of ['beforeinput', 'input'] as const) {
+      host.addEventListener(type, (e) => {
+        const ev = e as InputEvent;
+        trace(session.key, type, `type=${ev.inputType} data=${show(ev.data)} comp=${ev.isComposing} ${val()}`);
+      }, opts);
+    }
+    for (const type of ['focus', 'blur'] as const) {
+      host.addEventListener(type, (e) => {
+        if (e.target === ta) trace(session.key, type, val());
+      }, opts);
+    }
+  }
+
   onDestroy(() => {
+    window.removeEventListener('focus', onWindowFocus);
+    window.removeEventListener('blur', onWindowBlur);
     observer?.disconnect();
     term?.dispose();
   });

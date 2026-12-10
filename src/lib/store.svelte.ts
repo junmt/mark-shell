@@ -39,6 +39,7 @@ import { absToRel, basename, dirname, encodeLinkTarget, extname, isImage, isInsi
 import { buildTree, flatten, type TreeNode } from './tree';
 import { contains, keysOf, leaf, remove, setRatio, splitAt, type SplitDir, type TermLayout } from './termLayout';
 import { git, type GitTab } from './git.svelte';
+import { traceText } from './inputTrace';
 import type { UsageLimit } from './usage';
 
 /** 同じフォルダか（大文字小文字・区切り文字・末尾の区切りを無視する） */
@@ -2036,6 +2037,11 @@ This folder holds Markdown notes. They are viewed and edited with an app called 
         run: () => this.cycleMode(),
       },
       { id: 'terminal', label: tr('ターミナルの表示切り替え', 'Toggle terminal', '切换终端'), shortcut: 'Ctrl+`', run: () => this.toggleTerminal() },
+      {
+        id: 'copyTerminalInputTrace',
+        label: tr('ターミナルの入力の記録をコピー', 'Copy terminal input trace', '复制终端输入记录'),
+        run: () => void navigator.clipboard.writeText(traceText()),
+      },
       {
         id: 'language',
         label: tr('言語モードの変更（色付けの言語を選ぶ）', 'Change language mode (syntax highlighting)', '更改语言模式（语法高亮）'),
