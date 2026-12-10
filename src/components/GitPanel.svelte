@@ -103,7 +103,7 @@
       { label: tr('リモートの追加…', 'Add remote…', '添加远程…'), action: () => void git.addRemote() },
       { label: '', separator: true },
       { label: git.flat ? tr('ツリーで表示', 'Show as tree', '以树形显示') : tr('一覧で表示', 'Show as list', '以列表显示'), action: () => (git.flat = !git.flat) },
-      { label: tr('読み直す', 'Refresh', '刷新'), action: () => void git.refresh() },
+      { label: tr('読み直す', 'Refresh', '刷新'), action: () => void git.refresh(true) },
     ];
     store.openMenu(e, items);
   }
@@ -176,7 +176,8 @@
           {/if}
         </button>
         <span class="spacer"></span>
-        <button class="icon-btn" onclick={() => void git.fetch()} title={tr('フェッチ', 'Fetch', '获取')} disabled={!!git.busy}><Icon name="refresh" size={14} /></button>
+        <button class="icon-btn" onclick={() => void git.refresh(true)} title={tr('読み直す', 'Refresh', '刷新')}><Icon name="refresh" size={14} /></button>
+        <button class="icon-btn" onclick={() => void git.fetch()} title={tr('フェッチ', 'Fetch', '获取')} disabled={!!git.busy}><Icon name="cloudDown" size={14} /></button>
         <button class="icon-btn" onclick={() => void git.pull()} title={tr('プル', 'Pull', '拉取')} disabled={!!git.busy}><Icon name="arrowDown" size={14} /></button>
         <button class="icon-btn" onclick={() => void git.push()} title={tr('プッシュ', 'Push', '推送')} disabled={!!git.busy}><Icon name="arrowUp" size={14} /></button>
         <button class="icon-btn" onclick={moreMenu} title={tr('その他の操作', 'More actions', '更多操作')}><Icon name="more" size={14} stroke={2.6} /></button>
@@ -197,7 +198,7 @@
     {#if git.slow}
       <div class="banner">
         {tr('状態の取得に時間がかかるため、自動の更新を止めています。', 'Automatic refresh is paused because getting the status is slow.', '获取状态较慢，已暂停自动刷新。')}
-        <button class="link" onclick={() => void git.refresh()}>{tr('更新', 'Refresh', '刷新')}</button>
+        <button class="link" onclick={() => void git.refresh(true)}>{tr('更新', 'Refresh', '刷新')}</button>
       </div>
     {/if}
     {#if git.status?.status.truncated}

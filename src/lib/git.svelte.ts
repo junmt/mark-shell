@@ -147,6 +147,8 @@ class GitStore {
   private fetchTimer: ReturnType<typeof setInterval> | null = null;
   private refreshing: Promise<void> | null = null;
   private refreshAgain = false;
+  /** 最新の読み直しの番号。古い読み直しの結果は捨てる */
+  private refreshGen = 0;
 
   get repo(): RepoInfo | null {
     return this.info?.repos.find((r) => r.path === this.repoPath) ?? null;
@@ -168,7 +170,8 @@ class GitStore {
       if (e.payload.op !== null && e.payload.op === this.opId) this.progress = e.payload.line;
     });
     await listen('git:changed', () => this.scheduleRefresh());
-    window.addEventListener('focus', () => this.scheduleRefresh(0));
+    // 前面に戻ったときは、自動の更新を止めていても読み直す
+    window.addEventListener('focus', () => this.scheduleRefresh(0, true));
   }
 
   /** フォルダを開いた・探索が終わったときに、リポジトリを探す */
@@ -262,8 +265,8 @@ class GitStore {
 
   // ================= 更新 =================
 
-  scheduleRefresh(delay = 300) {
-    if (!this.repoPath || this.slow) return;
+  scheduleRefresh(delay = 300, evenIfSlow = false) {
+    if (!this.repoPath || (this.slow && !evenIfSlow)) return;
     if (this.refreshTimer) clearTimeout(this.refreshTimer);
     this.refreshTimer = setTimeout(() => void this.refresh(), delay);
   }
@@ -275,29 +278,38 @@ class GitStore {
     if (paths.some((p) => rootToRepo(repo, p) !== null || p.split('/').includes('.git'))) this.scheduleRefresh();
   }
 
-  async refresh() {
-    if (this.refreshing) {
+  /** 状態を読み直す。force（ユーザーの操作）なら、前の読み直しが終わっていなくても新しく始め、履歴も読み直す */
+  async refresh(force = false) {
+    if (this.refreshing && !force) {
       this.refreshAgain = true;
       return this.refreshing;
     }
-    this.refreshing = this.doRefresh().finally(() => {
+    if (force) {
+      this.refreshAgain = false;
+      this.logSig = '';
+    }
+    const gen = ++this.refreshGen;
+    const p = this.doRefresh(gen).finally(() => {
+      if (this.refreshing !== p) return;
       this.refreshing = null;
       if (this.refreshAgain) {
         this.refreshAgain = false;
         void this.refresh();
       }
     });
-    return this.refreshing;
+    this.refreshing = p;
+    return p;
   }
 
-  private async doRefresh() {
+  private async doRefresh(gen: number) {
     const repo = this.repoPath;
     if (!repo) return;
+    const stale = () => gen !== this.refreshGen || repo !== this.repoPath;
     this.loading = true;
     const started = performance.now();
     try {
       const [status, refs, stashes] = await Promise.all([gitApi.status(repo), gitApi.refs(repo), gitApi.stashes(repo)]);
-      if (repo !== this.repoPath) return;
+      if (stale()) return;
       this.slow = performance.now() - started > SLOW_STATUS;
       this.status = status;
       this.refs = refs;
@@ -313,9 +325,9 @@ class GitStore {
       }
       void this.updateBase(store.activeDoc);
     } catch (e) {
-      if (repo === this.repoPath) this.error = errorMessage(e);
+      if (!stale()) this.error = errorMessage(e);
     } finally {
-      this.loading = false;
+      if (gen === this.refreshGen) this.loading = false;
     }
   }
 

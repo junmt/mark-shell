@@ -2091,7 +2091,7 @@ This folder holds Markdown notes. They are viewed and edited with an app called 
       g('branch', 'ブランチの作成', 'Create branch', '创建分支', () => void git.createBranch());
       g('stash', 'スタッシュ', 'Stash changes', '贮藏更改', () => void git.stashPush());
       g('history', 'すべてのブランチの履歴', 'History of all branches', '所有分支的历史', () => void git.showHistory('all'));
-      g('refresh', '状態を読み直す', 'Refresh', '刷新', () => void git.refresh());
+      g('refresh', '状態を読み直す', 'Refresh', '刷新', () => void git.refresh(true));
       if (doc) {
         g('fileHistory', 'このファイルの履歴', 'File history', '此文件的历史', () => void git.showFileHistory(doc.path));
         g('fileDiff', 'このファイルの変更を表示', 'Show changes of this file', '显示此文件的更改', () => git.openWorkingDiff(doc.path));
