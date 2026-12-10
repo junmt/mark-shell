@@ -9,6 +9,7 @@
   import { TERMINAL_FONT } from '../lib/config';
   import { store, type TermSession } from '../lib/store.svelte';
   import { isMac, isWindows, tr } from '../lib/i18n.svelte';
+  import { ImeDedupe } from '../lib/imeDedupe';
 
   let { session, active }: { session: TermSession; active: boolean } = $props();
 
@@ -184,7 +185,11 @@
         term.write(`\r\n\x1b[90m[${msg}]\x1b[0m\r\n`);
       }
     };
+    // 日本語入力で確定した文字列が二重に送られることがあるので、2 回目を捨てる
+    const ime = new ImeDedupe();
+    term.textarea?.addEventListener('compositionend', (e) => ime.commit(e.data, performance.now()));
     term.onData((data) => {
+      if (!ime.accept(data, performance.now())) return;
       if (session.ptyId !== null && !session.exited) void api.ptyWrite(session.ptyId, data).catch(() => {});
     });
 
