@@ -43,3 +43,9 @@ codegen-units = 1
 lto = true
 opt-level = "s"
 strip = true
+
+# Windows で mark-shell のウィンドウを行き来すると日本語入力が壊れる（変換中の文字が画面の左上に出て、
+# 確定した文字が二重に入る）のを直すため、wry に未取り込みの修正（tauri-apps/wry#1924）を当てたものを使う。
+# 修正の入った wry がリリースされたら、これと crates/wry を消す（crates/wry/MARK-SHELL.md、#14）
+[patch.crates-io]
+wry = { path = "../crates/wry" }
