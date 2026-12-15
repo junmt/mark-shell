@@ -190,6 +190,7 @@
     const ime = new ImeDedupe();
     term.textarea?.addEventListener('compositionend', (e) => ime.commit(e.data, performance.now()));
     traceInput();
+    keepTextareaInView();
     term.onData((data) => {
       if (!ime.accept(data, performance.now())) {
         trace(session.key, 'drop', show(data));
@@ -224,11 +225,63 @@
   });
 
   function onWindowFocus() {
-    trace(session.key, 'window-focus', `active=${document.activeElement === term?.textarea}`);
+    placeTextarea();
+    trace(session.key, 'window-focus', `active=${document.activeElement === term?.textarea} ${textareaRect()}`);
   }
 
   function onWindowBlur() {
-    trace(session.key, 'window-blur', `active=${document.activeElement === term?.textarea}`);
+    placeTextarea();
+    trace(session.key, 'window-blur', `active=${document.activeElement === term?.textarea} ${textareaRect()}`);
+  }
+
+  /** 変換中か（変換中の入力欄の位置は xterm.js が決める） */
+  let composing = false;
+
+  /**
+   * 見えない入力欄（xterm.js が日本語入力を受け取る textarea）を、いつもターミナルの見える範囲に置く。
+   * xterm.js は入力欄を最初は画面外（left: -9999em）に置き、カーソルが表示範囲の中で動いたときだけカーソルの位置に動かす。
+   * Claude Code のように画面を描き直すツールでは、入力欄が画面外や古い位置に残ることがあり、
+   * その状態でウィンドウが前面に戻ると、日本語入力が位置を取れずに変換中の文字を画面の左上に出し、
+   * 確定した文字が二重に入ることがある。カーソルが表示範囲の外なら、最下行の左端に置く
+   */
+  function placeTextarea() {
+    const ta = term?.textarea;
+    const screen = term?.element?.querySelector<HTMLElement>('.xterm-screen');
+    if (!ta || !screen || composing || !term.cols || !term.rows) return;
+    const cellW = screen.clientWidth / term.cols;
+    const cellH = screen.clientHeight / term.rows;
+    if (!cellW || !cellH) return;
+    const buf = term.buffer.active;
+    const row = buf.baseY + buf.cursorY - buf.viewportY;
+    const inView = row >= 0 && row < term.rows;
+    const x = inView ? Math.min(buf.cursorX, term.cols - 1) : 0;
+    const y = inView ? row : term.rows - 1;
+    ta.style.left = `${x * cellW}px`;
+    ta.style.top = `${y * cellH}px`;
+    ta.style.width = `${cellW}px`;
+    ta.style.height = `${cellH}px`;
+    ta.style.lineHeight = `${cellH}px`;
+  }
+
+  function keepTextareaInView() {
+    const ta = term.textarea;
+    if (!ta) return;
+    ta.addEventListener('compositionstart', () => (composing = true));
+    ta.addEventListener('compositionend', () => (composing = false));
+    ta.addEventListener('focus', placeTextarea);
+    term.onRender(placeTextarea);
+    term.onResize(placeTextarea);
+    placeTextarea();
+  }
+
+  /** 入力欄の位置（ターミナルの左上から。記録用） */
+  function textareaRect(): string {
+    const ta = term?.textarea;
+    const el = term?.element;
+    if (!ta || !el) return 'ta=-';
+    const r = ta.getBoundingClientRect();
+    const b = el.getBoundingClientRect();
+    return `ta@${Math.round(r.left - b.left)},${Math.round(r.top - b.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
   }
 
   /** キー・変換・入力のイベントを記録する（日本語入力の不具合を調べるため） */
@@ -242,7 +295,7 @@
     }
     host.addEventListener('keypress', (e) => trace(session.key, 'keypress', `key=${show(e.key)} ${val()}`), opts);
     for (const type of ['compositionstart', 'compositionupdate', 'compositionend'] as const) {
-      host.addEventListener(type, (e) => trace(session.key, type, `data=${show(e.data)} ${val()}`), opts);
+      host.addEventListener(type, (e) => trace(session.key, type, `data=${show(e.data)} ${val()} ${textareaRect()}`), opts);
     }
     for (const type of ['beforeinput', 'input'] as const) {
       host.addEventListener(type, (e) => {
@@ -252,7 +305,7 @@
     }
     for (const type of ['focus', 'blur'] as const) {
       host.addEventListener(type, (e) => {
-        if (e.target === ta) trace(session.key, type, val());
+        if (e.target === ta) trace(session.key, type, `${val()} ${textareaRect()}`);
       }, opts);
     }
   }
