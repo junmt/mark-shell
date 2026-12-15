@@ -223,17 +223,8 @@
     window.addEventListener('blur', onWindowBlur);
   });
 
-  /**
-   * ほかのウィンドウから戻ったとき、ターミナルにフォーカスがあれば付け直す。
-   * 戻ったあとは日本語入力の状態がずれて、確定した文字が二重に入ることがある。
-   * ほかの場所をクリックしてから戻ると直るので、同じことをする
-   */
   function onWindowFocus() {
-    const ta = term?.textarea;
-    trace(session.key, 'window-focus', `active=${document.activeElement === ta}`);
-    if (!ta || document.activeElement !== ta) return;
-    ta.blur();
-    ta.focus();
+    trace(session.key, 'window-focus', `active=${document.activeElement === term?.textarea}`);
   }
 
   function onWindowBlur() {
